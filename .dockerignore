@@ -21,8 +21,9 @@ coverage
 .env
 .env.*
 
-# Deploy/config files not needed inside the build
-Dockerfile
+# Deploy/config files not needed inside the build (docker/ holds the Dockerfile
+# and env files — env contains creds and must never be baked into the image)
+docker
 .dockerignore
 docker-compose.yml
 k8s

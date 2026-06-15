@@ -25,24 +25,14 @@ name: win-verification
 x-app: &app
   build:
     context: .
-    dockerfile: Dockerfile
+    dockerfile: docker/Dockerfile
   image: win-verification:local
-  environment: &app-env
-    # Real replica-set discovery: both members are listed and the driver routes
-    # writes to whichever is primary, surviving failover. Requires being on the
-    # rgs-net network so `mongodb` / `mongodb2` resolve (see `networks` below).
-    MONGO_URI: "mongodb://rgs:rgsdev@mongodb:27017,mongodb2:27017/rgs?authSource=admin&replicaSet=rs0"
-    REDIS_HOST: redis
-    REDIS_PORT: "6379"
-    REDIS_PASSWORD: ""
-    CACHE_TTL: "300"
-    MONITOR_CRON: "*/15 * * * *"
-    MONITOR_WINDOW_MINUTES: "15"
-    ANOMALY_THRESHOLD_LOW: "0.05"
-    ANOMALY_THRESHOLD_HIGH: "0.95"
-    MAX_FFT_DIST_SIZE: "50001"
-    WIN_VECTOR_DIR: ./data/win-vectors
-    FFT_CACHE_DIR: ./data/fft-cache
+  # Mongo URI, Redis, and tuning live in docker/.env (copy from docker/env.sample).
+  # MONGO_URI lists both rgs replica-set members so the driver routes writes to
+  # the primary and survives failover; reaching `mongodb` / `mongodb2` requires
+  # the rgs-net network (see `networks` below).
+  env_file:
+    - docker/.env
   # On the local network (for `redis`) AND the external rgs-net (for the rgs
   # replica-set members `mongodb` / `mongodb2`).
   networks:
@@ -87,7 +77,6 @@ services:
     expose:
       - "80"
     environment:
-      <<: *app-env
       PORT: "80"
     healthcheck:
       # Node 20 has global fetch; no curl in the alpine runtime image.
@@ -102,7 +91,6 @@ services:
     <<: *app
     command: ["node", "dist/worker.bootstrap.js"]
     environment:
-      <<: *app-env
       NODE_OPTIONS: "--max-old-space-size=900"
       # Jobs processed in parallel by this one container (each offloads its FFT
       # to a worker_thread). Bump alongside the container's CPU/memory; run more
