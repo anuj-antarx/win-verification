@@ -1,18 +1,16 @@
-# Local stack for the Win verification, wired to the REAL rgs MongoDB.
+# Local stack for Win verification, wired to the REAL rgs MongoDB and Redis.
 #
-#   docker compose -f docker/docker-compose.yml up --build           → redis + http + worker
+#   docker compose -f docker/docker-compose.yml up --build           → http + worker
 #   docker compose -f docker/docker-compose.yml --profile manual run --rm producer
 #   curl -X POST localhost:3000/win-verification/trigger      → enqueue via HTTP
 #   curl localhost:3000/win-verification/cron/status          → queue depth + pause state
 #
-# Mongo: this stack uses the existing rgs MongoDB (rgs-mongodb-1, ~277k
-# bdg163094 rounds) via host.docker.internal:27017 — so the rgs stack must be
-# running. directConnection=true skips replica-set discovery (the RS advertises
-# names not resolvable from here). The win-vector loader only SEEDS vectors that
-# are missing, so it never overwrites the ones already in rgs.
+# Mongo: uses the existing rgs MongoDB replica set (mongodb / mongodb2) over the
+# rgs-net network — so the rgs stack must be running.
 #
-# Redis stays a local, isolated service (BullMQ queue + cache) so this POC's
-# keys don't mix into the shared rgs Redis.
+# Redis: uses the SHARED rgs Redis (`redis` on rgs-net, the same instance rgs-admin
+# uses) — no local Redis here. Keys are namespaced ("win-verification" via
+# RedisService, "bull" via BullMQ) so they don't collide with other rgs keys.
 #
 # NOTE: the real rounds are historical (2026-02-15 → 2026-04-15), so the
 # trailing-window cron/trigger paths see nothing — score real data via the
@@ -31,49 +29,25 @@ x-app: &app
   image: win-verification:local
   # Mongo URI, Redis, and tuning live in docker/.env (copy from env.sample).
   # MONGO_URI lists both rgs replica-set members so the driver routes writes to
-  # the primary and survives failover; reaching `mongodb` / `mongodb2` requires
-  # the rgs-net network (see `networks` below).
+  # the primary and survives failover; Mongo + Redis are all reached over rgs-net.
   env_file:
     - .env
-  # On the local network (for `redis`) AND the external rgs-net (for the rgs
-  # replica-set members `mongodb` / `mongodb2`).
   networks:
-    - default
     - rgs-net
   volumes:
     # Win vectors (seeded if missing) + the shared on-disk FFT power cache.
     # Relative to this docker/ folder, so ../data is the repo-root data dir.
     - ../data:/app/data
-  depends_on:
-    redis:
-      condition: service_healthy
 
 services:
-  redis:
-    image: redis:7-alpine
-    # App reaches Redis as `redis:6379` over the compose network; this host
-    # publish is only for inspection. Defaults to 6380 because the rgs stack
-    # already owns host 6379. Override with REDIS_HOST_PORT if needed.
-    ports:
-      - "${REDIS_HOST_PORT:-6380}:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    restart: unless-stopped
-
   http:
     <<: *app
     command: ["node", "dist/main.js"]
-    # Override the anchor's network list so this HTTP API advertises a stable
-    # `win-verification` alias on rgs-net — that's how the rgs-admin BE proxy
-    # reaches it. The service listens on port 80, so the admin can address it by
-    # bare hostname (WIN_VERIFICATION_HOST=win-verification). Not published to the
-    # host — it's reachable only from the compose networks. (Container runs as
-    # root, so binding to 80 is fine.)
+    # Advertise a stable `win-verification` alias on rgs-net — that's how the
+    # rgs-admin BE proxy reaches it (WIN_VERIFICATION_HOST=win-verification). The
+    # service listens on port 80; not published to the host, reachable only on
+    # rgs-net. (Container runs as root, so binding to 80 is fine.)
     networks:
-      default: {}
       rgs-net:
         aliases:
           - win-verification
@@ -110,8 +84,7 @@ services:
     profiles: ["manual"]
 
 networks:
-  # The existing rgs stack's network, where the Mongo replica-set members are
-  # reachable as `mongodb` / `mongodb2`. Created by the rgs compose project.
+  # The existing rgs stack's network, where Mongo (mongodb / mongodb2) and Redis
+  # (redis) are reachable. Created by the rgs compose project.
   rgs-net:
     external: true
-
