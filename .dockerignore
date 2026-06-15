@@ -3,6 +3,10 @@
 # host's glibc/WSL node_modules or native/build over them would break at runtime.
 node_modules
 dist
+shared/.git
+shared/**/dist
+shared/**/node_modules
+shared/**/*.tsbuildinfo
 native/build
 native/node_modules
 

@@ -1,0 +1,18 @@
+{
+  "comment": "Builds only the @rgs/shared-modules `redis` subpath (self-contained: ioredis + @nestjs/common) into the package's dist, which its exports map points `./redis` at. The rest of @rgs/shared-modules (grpc/typeorm/nats/...) is not consumed here, so it is not built.",
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "ES2021",
+    "declaration": true,
+    "outDir": "shared/modules/dist",
+    "rootDir": "shared/modules/src",
+    "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "removeComments": true
+  },
+  "include": ["shared/modules/src/redis-cluster/**/*"]
+}

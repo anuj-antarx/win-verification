@@ -11,11 +11,7 @@ export const WV_QUEUE_NAME = 'win-verification-convolution';
 export const WV_QUEUE = 'WV_QUEUE';
 
 /**
- * DI token for the shared ioredis connection used by the queue and for the
- * cron-pause control key.  This is a general-purpose (non-blocking) connection;
- * the worker process creates its own dedicated connection for the BullMQ Worker.
+ * Redis key toggled to pause/resume the NestJS scheduled cron sweep. Stored via
+ * the shared RedisService (so it gets the service's namespace prefix).
  */
-export const WV_REDIS_CONNECTION = 'WV_REDIS_CONNECTION';
-
-/** Redis key toggled to pause/resume the NestJS scheduled cron sweep. */
-export const CRON_PAUSED_KEY = 'wv:cron:paused';
+export const CRON_PAUSED_KEY = 'cron:paused';

@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import { CacheModule } from '@nestjs/cache-manager';
-import { redisStore } from 'cache-manager-redis-yet';
+import { RedisModule } from '@rgs/shared-modules/redis';
+import { buildWvRedisOptions, WV_REDIS_NAME } from '../shared/redis-config';
 import configuration from '../config/configuration';
 import { validateEnv } from '../config/env.validation';
 import { RoundsModule } from '../rounds/rounds.module';
@@ -33,21 +33,13 @@ import { JobProcessorService } from './job-processor.service';
       inject: [ConfigService],
       useFactory: (cfg: ConfigService) => ({ uri: cfg.get<string>('database.uri') }),
     }),
-    CacheModule.registerAsync({
-      isGlobal: true,
+    // Same shared Redis connection as the HTTP process — used here for the
+    // distribution cache (and duplicated in worker.bootstrap for the blocking
+    // BullMQ Worker).
+    RedisModule.forRootAsync({
+      name: WV_REDIS_NAME,
+      useFactory: buildWvRedisOptions,
       inject: [ConfigService],
-      useFactory: async (cfg: ConfigService) => {
-        const store = await redisStore({
-          socket: {
-            host: cfg.get<string>('redis.host'),
-            port: cfg.get<number>('redis.port'),
-          },
-          ...(cfg.get<string>('redis.password')
-            ? { password: cfg.get<string>('redis.password') }
-            : {}),
-        });
-        return { store, ttl: cfg.get<number>('cache.ttl') * 1000 };
-      },
     }),
     RoundsModule,
     DistributionModule,

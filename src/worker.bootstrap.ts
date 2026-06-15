@@ -25,10 +25,10 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { Worker, Job } from 'bullmq';
-import IORedis, { Redis } from 'ioredis';
 import { WorkerModule } from './worker/worker.module';
 import { JobProcessorService } from './worker/job-processor.service';
 import { WV_QUEUE_NAME } from './shared/bullmq.constants';
+import { WV_BULLMQ_PREFIX, WV_REDIS_CLIENT } from './shared/redis-config';
 import { WvJobPayload } from './shared/wv-job.types';
 
 async function bootstrap(): Promise<void> {
@@ -41,23 +41,23 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   const processor = app.get(JobProcessorService);
 
-  // Dedicated blocking connection for the Worker (separate from the producer's
-  // queue connection per BullMQ guidance). maxRetriesPerRequest:null is required.
-  const connection: Redis = new IORedis({
-    host: config.get<string>('redis.host'),
-    port: config.get<number>('redis.port'),
-    ...(config.get<string>('redis.password')
-      ? { password: config.get<string>('redis.password') }
-      : {}),
-    maxRetriesPerRequest: null,
-  });
+  // Dedicated blocking connection for the Worker: duplicate the shared client
+  // (which already carries maxRetriesPerRequest:null, TLS, cluster topology) so
+  // the Worker's blocking commands don't monopolise the connection the cache
+  // uses. In cluster mode the queue keys are pinned to one slot via the hash-tag
+  // prefix.
+  // `any`: the shared client is from @rgs/shared-modules (its own ioredis copy),
+  // so its type isn't identical to bullmq's expected connection (runtime is fine).
+  const shared = app.get<any>(WV_REDIS_CLIENT);
+  const connection = shared.duplicate();
+  const isCluster = config.get<boolean>('redis.cluster');
 
   const concurrency = config.get<number>('worker.concurrency', 1);
 
   const worker = new Worker<WvJobPayload>(
     WV_QUEUE_NAME,
     async (job: Job<WvJobPayload>) => processor.process(job),
-    { connection, concurrency },
+    { connection, concurrency, ...(isCluster ? { prefix: WV_BULLMQ_PREFIX } : {}) },
   );
 
   // The 'error' event surfaces connection-level problems; without a listener

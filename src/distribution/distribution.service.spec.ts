@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { WV_REDIS_SERVICE } from '../shared/redis-config';
 import { ConfigService } from '@nestjs/config';
 import { NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
@@ -56,8 +56,8 @@ describe('DistributionService', () => {
     }));
 
     mockCache = {
-      get: jest.fn().mockResolvedValue(null),
-      set: jest.fn().mockResolvedValue(undefined),
+      getJSON: jest.fn().mockResolvedValue(null),
+      setJSON: jest.fn().mockResolvedValue(undefined),
       del: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -68,7 +68,7 @@ describe('DistributionService', () => {
       providers: [
         DistributionService,
         { provide: getModelToken(WinVector.name), useValue: mockModel },
-        { provide: CACHE_MANAGER, useValue: mockCache },
+        { provide: WV_REDIS_SERVICE, useValue: mockCache },
         { provide: ConfigService, useValue: mockConfig },
         { provide: FftService, useValue: mockFft },
         { provide: GamesService, useValue: mockGames },
@@ -84,7 +84,7 @@ describe('DistributionService', () => {
   describe('getDistribution', () => {
     it('should return cached value if present', async () => {
       const cachedDist = { prob: [0.5, 0.5], support: [0, 0.1], resolution: 0.1 };
-      mockCache.get.mockResolvedValue(cachedDist);
+      mockCache.getJSON.mockResolvedValue(cachedDist);
 
       const result = await service.getDistribution('bdg163094', 0, 1);
 
@@ -93,22 +93,23 @@ describe('DistributionService', () => {
     });
 
     it('should query model if cache miss and cache the result', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({ lean: jest.fn().mockReturnValue(mockWinVectorDoc) });
 
       const result = await service.getDistribution('bdg163094', 0, 1);
 
       expect(mockModel.findOne).toHaveBeenCalledWith({ gameId: 'bdg163094', featureMode: 0, gambleLevel: 1 });
-      expect(mockCache.set).toHaveBeenCalledWith(
+      expect(mockCache.setJSON).toHaveBeenCalledWith(
         'dist:bdg163094:0:1',
         expect.objectContaining({ resolution: 0.1 }),
+        expect.any(Object),
       );
       expect(result.prob).toBeDefined();
       expect(result.support).toBeDefined();
     });
 
     it('should normalize probabilities so they sum to 1', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({
         lean: jest.fn().mockReturnValue({ ...mockWinVectorDoc, prob: [2, 2, 6], resolution: 0.1 }),
       });
@@ -118,7 +119,7 @@ describe('DistributionService', () => {
     });
 
     it('should build correct support array (i * resolution)', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({
         lean: jest.fn().mockReturnValue({ ...mockWinVectorDoc, prob: [1, 1, 1], resolution: 0.1 }),
       });
@@ -130,22 +131,22 @@ describe('DistributionService', () => {
     });
 
     it('should throw NotFoundException if no document found', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({ lean: jest.fn().mockReturnValue(null) });
 
       await expect(service.getDistribution('bdg163094', 0, 99)).rejects.toThrow(NotFoundException);
     });
 
     it('should use cache key format dist:gameId:featureMode:gambleLevel', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({ lean: jest.fn().mockReturnValue(mockWinVectorDoc) });
 
       await service.getDistribution('bdg163094', 2, 3);
-      expect(mockCache.get).toHaveBeenCalledWith('dist:bdg163094:2:3');
+      expect(mockCache.getJSON).toHaveBeenCalledWith('dist:bdg163094:2:3');
     });
 
     it('throws InvalidDistributionError (not a silent score) for an unusable stored vector', async () => {
-      mockCache.get.mockResolvedValue(null);
+      mockCache.getJSON.mockResolvedValue(null);
       mockModel.findOne.mockReturnValue({
         lean: jest.fn().mockReturnValue({ ...mockWinVectorDoc, prob: [0, 0, 0] }),
       });

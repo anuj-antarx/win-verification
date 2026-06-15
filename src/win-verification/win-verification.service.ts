@@ -1,7 +1,7 @@
 import { Injectable, Logger, Inject, NotFoundException } from '@nestjs/common';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
+import { RedisService } from '@rgs/shared-modules/redis';
+import { WV_REDIS_SERVICE } from '../shared/redis-config';
 import { RoundsService } from '../rounds/rounds.service';
 import { ILabeledLevel } from '../common/interfaces/round.interface';
 import { DistributionService } from '../distribution/distribution.service';
@@ -21,7 +21,7 @@ export class WinVerificationService {
     private readonly distributionService: DistributionService,
     private readonly fftService: FftService,
     private readonly gamesService: GamesService,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(WV_REDIS_SERVICE) private readonly redis: RedisService,
     private readonly config: ConfigService,
   ) {}
 
@@ -32,7 +32,7 @@ export class WinVerificationService {
     endTime: Date,
   ): Promise<MonitorResult> {
     const cacheKey = `monitor:${gameId}:${featureMode}:${startTime.getTime()}:${endTime.getTime()}`;
-    const cached = await this.cache.get<MonitorResult>(cacheKey);
+    const cached = await this.redis.getJSON<MonitorResult>(cacheKey);
     if (cached) return cached;
 
     const gameConfig = this.gamesService.getConfig(gameId);
@@ -145,7 +145,7 @@ export class WinVerificationService {
       computedAt: new Date(),
     };
 
-    await this.cache.set(cacheKey, result, 300);
+    await this.redis.setJSON(cacheKey, result, { ttlSeconds: 300 });
     return result;
   }
 }

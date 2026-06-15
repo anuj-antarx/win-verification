@@ -7,9 +7,9 @@ import {
   Inject,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
+import { RedisService } from '@rgs/shared-modules/redis';
+import { WV_REDIS_SERVICE } from '../shared/redis-config';
 import { Model } from 'mongoose';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -51,7 +51,7 @@ export class DistributionService implements OnModuleInit {
   constructor(
     @InjectModel(WinVector.name)
     private readonly winVectorModel: Model<WinVectorDocument>,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(WV_REDIS_SERVICE) private readonly redis: RedisService,
     private readonly config: ConfigService,
     private readonly fftService: FftService,
     private readonly gamesService: GamesService,
@@ -138,7 +138,7 @@ export class DistributionService implements OnModuleInit {
     gambleLevel: number,
   ): Promise<IDistribution> {
     const cacheKey = `dist:${gameId}:${featureMode}:${gambleLevel}`;
-    const cached = await this.cache.get<IDistribution>(cacheKey);
+    const cached = await this.redis.getJSON<IDistribution>(cacheKey);
     if (cached) return cached;
 
     const doc = await this.winVectorModel.findOne({ gameId, featureMode, gambleLevel }).lean();
@@ -167,7 +167,7 @@ export class DistributionService implements OnModuleInit {
     const support = prob.map((_, i) => Math.round(i * resolution * 10) / 10);
     const dist: IDistribution = { prob, support, resolution };
 
-    await this.cache.set(cacheKey, dist);
+    await this.redis.setJSON(cacheKey, dist, { ttlSeconds: this.config.get<number>('cache.ttl') });
     return dist;
   }
 
@@ -324,7 +324,7 @@ export class DistributionService implements OnModuleInit {
     }
 
     const cacheKey = `dist:${gameId}:${featureMode}:${gambleLevel}`;
-    await this.cache.del(cacheKey);
+    await this.redis.del(cacheKey);
     await this.fftService.evictDistribution(`${gameId}:${featureMode}:${gambleLevel}`);
     this.logger.log(`Upserted win vector: ${gameId} fm=${featureMode} lvl=${gambleLevel}`);
   }

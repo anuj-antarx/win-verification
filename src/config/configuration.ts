@@ -15,6 +15,12 @@ export default () => ({
     host: process.env.REDIS_HOST || 'localhost',
     port: parseInt(process.env.REDIS_PORT, 10) || 6379,
     password: process.env.REDIS_PASSWORD || '',
+    // Standalone (local docker) vs cluster (e.g. GCP Memorystore Cluster).
+    // When cluster=true, REDIS_CLUSTER_NODES ("host:port,host:port" — a single
+    // discovery endpoint is enough) is used instead of host/port.
+    cluster: process.env.REDIS_CLUSTER === 'true',
+    clusterNodes: process.env.REDIS_CLUSTER_NODES || '',
+    tls: process.env.REDIS_TLS === 'true',
   },
   cache: {
     ttl: parseInt(process.env.CACHE_TTL, 10) || 300,

@@ -1,11 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { Redis } from 'ioredis';
-import {
-  CRON_PAUSED_KEY,
-  WV_QUEUE,
-  WV_REDIS_CONNECTION,
-} from '../shared/bullmq.constants';
+import { CRON_PAUSED_KEY, WV_QUEUE } from '../shared/bullmq.constants';
+import { WV_REDIS_SERVICE } from '../shared/redis-config';
+import { RedisService } from '@rgs/shared-modules/redis';
 
 /** Current pause state of the scheduled cron sweep. */
 export interface CronStatus {
@@ -30,7 +27,7 @@ export class CronControlService {
   private readonly logger = new Logger(CronControlService.name);
 
   constructor(
-    @Inject(WV_REDIS_CONNECTION) private readonly redis: Redis,
+    @Inject(WV_REDIS_SERVICE) private readonly redis: RedisService,
     @Inject(WV_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -61,7 +58,7 @@ export class CronControlService {
 
   /** True when the sweep is currently paused. */
   async isPaused(): Promise<boolean> {
-    return (await this.redis.exists(CRON_PAUSED_KEY)) === 1;
+    return this.redis.exists(CRON_PAUSED_KEY);
   }
 
   /** ISO timestamp the sweep was paused at, or null if running. */

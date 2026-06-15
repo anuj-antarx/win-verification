@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { WV_REDIS_SERVICE } from '../shared/redis-config';
 import { ConfigService } from '@nestjs/config';
 import { NotFoundException } from '@nestjs/common';
 import { WinVerificationService } from './win-verification.service';
@@ -53,8 +53,8 @@ describe('WinVerificationService', () => {
 
   beforeEach(async () => {
     cache = {
-      get: jest.fn().mockResolvedValue(null),
-      set: jest.fn().mockResolvedValue(undefined),
+      getJSON: jest.fn().mockResolvedValue(null),
+      setJSON: jest.fn().mockResolvedValue(undefined),
       del: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -90,7 +90,7 @@ describe('WinVerificationService', () => {
             getDownsampleLimit: jest.fn((_gameId: string, size: number) => size),
           },
         },
-        { provide: CACHE_MANAGER, useValue: cache },
+        { provide: WV_REDIS_SERVICE, useValue: cache },
         {
           provide: ConfigService,
           useValue: {
@@ -120,7 +120,7 @@ describe('WinVerificationService', () => {
   describe('cache behaviour', () => {
     it('returns cached result without hitting DB', async () => {
       const cached = { gameId: 'bdg163094', featureMode: 0, totalRoundsAnalyzed: 5, levelScores: [], computedAt: new Date(), startTime: START, endTime: END };
-      cache.get.mockResolvedValue(cached);
+      cache.getJSON.mockResolvedValue(cached);
       const result = await service.runMonitor('bdg163094', 0, START, END);
       expect(result).toBe(cached);
       expect(roundsService.getRoundsInWindow).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('WinVerificationService', () => {
 
     it('does NOT cache when no gamble weights found', async () => {
       await service.runMonitor('bdg163094', 0, START, END);
-      expect(cache.set).not.toHaveBeenCalled();
+      expect(cache.setJSON).not.toHaveBeenCalled();
     });
 
     it('caches result when level scores are produced', async () => {
@@ -138,10 +138,10 @@ describe('WinVerificationService', () => {
         buildLabeledMap([[1, { totalRounds: 5, totalBetAmount: 50, totalWinAmount: 250 }]]),
       );
       await service.runMonitor('bdg163094', 0, START, END);
-      expect(cache.set).toHaveBeenCalledWith(
+      expect(cache.setJSON).toHaveBeenCalledWith(
         expect.stringContaining('monitor:bdg163094:0:'),
         expect.any(Object),
-        300,
+        { ttlSeconds: 300 },
       );
     });
   });

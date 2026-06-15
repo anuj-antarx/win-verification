@@ -10,8 +10,8 @@
  * runtime dependency and produces a deterministic, greppable message.
  */
 
-/** Variables required by every process (HTTP, producer, worker). */
-const REQUIRED: ReadonlyArray<string> = ['MONGO_URI', 'REDIS_HOST', 'REDIS_PORT'];
+/** Always required, regardless of Redis topology. */
+const REQUIRED: ReadonlyArray<string> = ['MONGO_URI'];
 
 /**
  * Validates `process.env`-shaped config at startup.
@@ -33,11 +33,27 @@ export function validateEnv(
     }
   }
 
-  const port = config.REDIS_PORT;
-  if (port !== undefined && String(port).trim() !== '') {
-    const n = Number(port);
-    if (!Number.isInteger(n) || n <= 0) {
-      problems.push(`  - REDIS_PORT must be a positive integer (got: ${String(port)})`);
+  // Redis is required either as a cluster (REDIS_CLUSTER_NODES) or a standalone
+  // instance (REDIS_HOST + REDIS_PORT), depending on REDIS_CLUSTER.
+  const isCluster = String(config.REDIS_CLUSTER ?? '').trim() === 'true';
+  if (isCluster) {
+    if (String(config.REDIS_CLUSTER_NODES ?? '').trim() === '') {
+      problems.push(
+        `  - REDIS_CLUSTER_NODES is required when REDIS_CLUSTER=true (host:port[,host:port])`,
+      );
+    }
+  } else {
+    for (const key of ['REDIS_HOST', 'REDIS_PORT']) {
+      if (String(config[key] ?? '').trim() === '') {
+        problems.push(`  - ${key} is required but missing/blank`);
+      }
+    }
+    const port = config.REDIS_PORT;
+    if (port !== undefined && String(port).trim() !== '') {
+      const n = Number(port);
+      if (!Number.isInteger(n) || n <= 0) {
+        problems.push(`  - REDIS_PORT must be a positive integer (got: ${String(port)})`);
+      }
     }
   }
 
