@@ -1,0 +1,12 @@
+[
+  {
+    "gameId": "bdg163094",
+    "name": "BDG163094",
+    "variant": 94,
+    "featureModes": [0, 1, 2, 3, 4, 5],
+    "creditsPerBet": 10,
+    "allowedGambleModes": [0, 1, 3, 4, 5],
+    "gambleLevels": [1, 2, 3],
+    "maxDistSize": 50001
+  }
+]
