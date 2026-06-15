@@ -1,0 +1,126 @@
+# Local stack for the Win verification, wired to the REAL rgs MongoDB.
+#
+#   docker compose up --build                            → redis + http + worker
+#   docker compose --profile manual run --rm producer    → enqueue one run now
+#   curl -X POST localhost:3000/win-verification/trigger      → enqueue via HTTP
+#   curl localhost:3000/win-verification/cron/status          → queue depth + pause state
+#
+# Mongo: this stack uses the existing rgs MongoDB (rgs-mongodb-1, ~277k
+# bdg163094 rounds) via host.docker.internal:27017 — so the rgs stack must be
+# running. directConnection=true skips replica-set discovery (the RS advertises
+# names not resolvable from here). The win-vector loader only SEEDS vectors that
+# are missing, so it never overwrites the ones already in rgs.
+#
+# Redis stays a local, isolated service (BullMQ queue + cache) so this POC's
+# keys don't mix into the shared rgs Redis.
+#
+# NOTE: the real rounds are historical (2026-02-15 → 2026-04-15), so the
+# trailing-window cron/trigger paths see nothing — score real data via the
+# On-Demand page (GET /win-verification) with an explicit window in that range.
+
+# Distinct project name so this stack does not collide with the existing
+# `win-verification` / `rgs` compose projects already running on this host.
+name: win-verification
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: win-verification:local
+  environment: &app-env
+    # Real replica-set discovery: both members are listed and the driver routes
+    # writes to whichever is primary, surviving failover. Requires being on the
+    # rgs-net network so `mongodb` / `mongodb2` resolve (see `networks` below).
+    MONGO_URI: "mongodb://rgs:rgsdev@mongodb:27017,mongodb2:27017/rgs?authSource=admin&replicaSet=rs0"
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_PASSWORD: ""
+    CACHE_TTL: "300"
+    MONITOR_CRON: "*/15 * * * *"
+    MONITOR_WINDOW_MINUTES: "15"
+    ANOMALY_THRESHOLD_LOW: "0.05"
+    ANOMALY_THRESHOLD_HIGH: "0.95"
+    MAX_FFT_DIST_SIZE: "50001"
+    WIN_VECTOR_DIR: ./data/win-vectors
+    FFT_CACHE_DIR: ./data/fft-cache
+  # On the local network (for `redis`) AND the external rgs-net (for the rgs
+  # replica-set members `mongodb` / `mongodb2`).
+  networks:
+    - default
+    - rgs-net
+  volumes:
+    # Win vectors (seeded if missing) + the shared on-disk FFT power cache.
+    - ./data:/app/data
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  redis:
+    image: redis:7-alpine
+    # App reaches Redis as `redis:6379` over the compose network; this host
+    # publish is only for inspection. Defaults to 6380 because the rgs stack
+    # already owns host 6379. Override with REDIS_HOST_PORT if needed.
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  http:
+    <<: *app
+    command: ["node", "dist/main.js"]
+    # Override the anchor's network list so this HTTP API advertises a stable
+    # `win-verification` alias on rgs-net — that's how the rgs-admin BE proxy
+    # reaches it. The service listens on port 80, so the admin can address it by
+    # bare hostname (WIN_VERIFICATION_HOST=win-verification). Not published to the
+    # host — it's reachable only from the compose networks. (Container runs as
+    # root, so binding to 80 is fine.)
+    networks:
+      default: {}
+      rgs-net:
+        aliases:
+          - win-verification
+    expose:
+      - "80"
+    environment:
+      <<: *app-env
+      PORT: "80"
+    healthcheck:
+      # Node 20 has global fetch; no curl in the alpine runtime image.
+      test: ["CMD", "node", "-e", "fetch('http://localhost/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.bootstrap.js"]
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: "--max-old-space-size=900"
+      # Jobs processed in parallel by this one container (each offloads its FFT
+      # to a worker_thread). Bump alongside the container's CPU/memory; run more
+      # containers (replicas) to scale further. Total = replicas × concurrency.
+      WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-1}"
+    restart: unless-stopped
+
+  # One-shot enqueue (the k8s CronJob's job). Not started by default.
+  #   docker compose --profile manual run --rm producer
+  producer:
+    <<: *app
+    command: ["node", "dist/producer.bootstrap.js"]
+    restart: "no"
+    profiles: ["manual"]
+
+networks:
+  # The existing rgs stack's network, where the Mongo replica-set members are
+  # reachable as `mongodb` / `mongodb2`. Created by the rgs compose project.
+  rgs-net:
+    external: true
+

@@ -1,0 +1,33 @@
+# Never copy host-built artifacts into the image — npm ci + build:native +
+# nest build regenerate them inside the (alpine) builder stage. Copying the
+# host's glibc/WSL node_modules or native/build over them would break at runtime.
+node_modules
+dist
+native/build
+native/node_modules
+
+# VCS / local state
+.git
+.gitignore
+.claude
+graphify-out
+
+# Local data (win vectors are mounted/POSTed at runtime; cache is generated)
+data
+*.tsbuildinfo
+coverage
+
+# Env + secrets (passed in via compose/k8s, not baked into the image)
+.env
+.env.*
+
+# Deploy/config files not needed inside the build
+Dockerfile
+.dockerignore
+docker-compose.yml
+k8s
+
+# Misc local files
+*.log
+*.xlsx
+*.xlsx:Zone.Identifier

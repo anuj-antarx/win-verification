@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Native addon build
+native/build/
+native/node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Test coverage
+coverage/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Win vector data files (local dev only, not committed)
+data/win-vectors/*.json
+
+# FFT on-disk binary power store (generated, not committed)
+data/fft-cache/
+
+# TypeScript incremental build info
+*.tsbuildinfo
