@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wv-worker
+  namespace: win-verification
+spec:
+  # Scale convolution throughput two ways: WORKER_CONCURRENCY (jobs per pod, each
+  # offloaded to a worker_thread → size to the pod's vCPUs) and replicas (more
+  # pods). Total parallelism = replicas × WORKER_CONCURRENCY.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wv-worker
+  template:
+    metadata:
+      labels:
+        app: wv-worker
+    spec:
+      # Must exceed the worst-case single job duration so a draining job is never
+      # SIGKILLed mid-convolution (worker.bootstrap waits for it on SIGTERM).
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: worker
+          image: win-verification:latest
+          command: ["node", "dist/worker.bootstrap.js"]
+          # Sized for WORKER_CONCURRENCY=4: ~1 vCPU per parallel job plus headroom
+          # for the event loop, and memory for 4 in-flight jobs + their FFT
+          # threads. Keep cpu limit ≈ WORKER_CONCURRENCY and scale memory with it.
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "4000m"
+              memory: "4Gi"
+          env:
+            - name: WORKER_CONCURRENCY
+              value: "4"
+            - name: NODE_OPTIONS
+              value: "--max-old-space-size=3584"
+            # On-disk power cache. Shared (RWX) with wv-http so its win-vector
+            # evictions reach this worker. Empty/unset disables caching.
+            - name: FFT_CACHE_DIR
+              value: "/var/cache/fft"
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: mongo-uri
+            - name: REDIS_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-host
+            - name: REDIS_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-port
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-password
+          volumeMounts:
+            - name: fft-cache
+              mountPath: /var/cache/fft
+          # No HTTP server in the worker — liveness is a trivial "process is up"
+          # exec probe. Job-level health is observable via wv_job_runs.
+          livenessProbe:
+            exec:
+              command: ["node", "-e", "process.exit(0)"]
+            initialDelaySeconds: 15
+            periodSeconds: 30
+      volumes:
+        - name: fft-cache
+          persistentVolumeClaim:
+            claimName: wv-fft-cache

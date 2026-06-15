@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wv-producer
+  namespace: win-verification
+spec:
+  schedule: "*/15 * * * *"
+  # Never overlap producer runs — a slow enqueue must not stack a second tick.
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      # Kill a stuck enqueue after 60s; enqueuing is a fast, bounded operation.
+      activeDeadlineSeconds: 60
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: producer
+              image: win-verification:latest
+              command: ["node", "dist/producer.bootstrap.js"]
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "200m"
+                  memory: "256Mi"
+              env:
+                - name: MONGO_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: wv-secrets
+                      key: mongo-uri
+                - name: REDIS_HOST
+                  valueFrom:
+                    secretKeyRef:
+                      name: wv-secrets
+                      key: redis-host
+                - name: REDIS_PORT
+                  valueFrom:
+                    secretKeyRef:
+                      name: wv-secrets
+                      key: redis-port
+                - name: REDIS_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: wv-secrets
+                      key: redis-password

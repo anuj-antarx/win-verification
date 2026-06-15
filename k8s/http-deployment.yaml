@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wv-http
+  namespace: win-verification
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wv-http
+  template:
+    metadata:
+      labels:
+        app: wv-http
+    spec:
+      containers:
+        - name: http
+          image: win-verification:latest
+          command: ["node", "dist/main.js"]
+          ports:
+            - containerPort: 3000
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "1Gi"
+          env:
+            - name: PORT
+              value: "3000"
+            # Same shared (RWX) cache as wv-worker. The sync /win-verification path
+            # reads it, and win-vector upserts EVICT here — eviction only reaches
+            # the workers because they mount this same volume.
+            - name: FFT_CACHE_DIR
+              value: "/var/cache/fft"
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: mongo-uri
+            - name: REDIS_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-host
+            - name: REDIS_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-port
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wv-secrets
+                  key: redis-password
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: fft-cache
+              mountPath: /var/cache/fft
+      volumes:
+        - name: fft-cache
+          persistentVolumeClaim:
+            claimName: wv-fft-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wv-http
+  namespace: win-verification
+spec:
+  selector:
+    app: wv-http
+  ports:
+    - port: 80
+      targetPort: 3000

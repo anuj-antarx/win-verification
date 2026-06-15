@@ -1,0 +1,28 @@
+# Shared on-disk FFT power-of-2 cache (PowerStoreService / FsPowerCache).
+#
+# IMPORTANT — accessMode is ReadWriteMany (RWX) ON PURPOSE: the wv-http and
+# wv-worker pods are SEPARATE deployments and may land on different nodes, yet
+# they must see ONE filesystem:
+#   - workers READ/WRITE convolution powers here;
+#   - http EVICTS a distKey's directory when its win vector is replaced.
+# If this were RWO (per-node), http's eviction would never reach the worker and
+# it would serve stale convolutions after a win-vector update — a silent-failure
+# class bug. RWX requires a network-FS storage class (EFS / Filestore / NFS /
+# CephFS); most block-storage classes (gp2/gp3, pd-balanced) are RWO ONLY. Set
+# `storageClassName` to your cluster's RWX class before applying. If RWX is not
+# available, do NOT fall back to RWO — switch to content-versioned cache keys
+# instead (no shared volume needed).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wv-fft-cache
+  namespace: win-verification
+spec:
+  accessModes:
+    - ReadWriteMany
+  # storageClassName: <your-rwx-class>   # e.g. efs-sc / filestore-rwx
+  resources:
+    requests:
+      # ~maxDistSize floats × 8 bytes × ~16 powers × #distKeys. 5Gi is generous
+      # for the current game set; raise as more games/feature-modes are added.
+      storage: 5Gi
