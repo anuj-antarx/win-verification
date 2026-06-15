@@ -103,9 +103,9 @@ export class WinVerificationService {
 
       try {
         const dist = await this.distributionService.getDistribution(gameId, featureMode, level);
-        // Downsample the convolution to this game's canonical distribution size
-        // (all its stored vectors are padded to maxDistSize).
-        const maxSize = this.gamesService.getMaxDistSize(gameId);
+        // Downsampling threshold: defaults to the distribution's own size (no
+        // extra downsampling), overridable per game later (see getDownsampleLimit).
+        const maxSize = this.gamesService.getDownsampleLimit(gameId, dist.prob.length);
         const convolvedDist = await this.fftService.convolveK(dist, k, distKey, maxSize);
         // Right-tail P(X >= observed): score≈0 → HIGH anomaly, score≈1 → LOW anomaly.
         score = computeProbScore(convolvedDist.prob, convolvedDist.support, labeled.totalNormalizedWin);

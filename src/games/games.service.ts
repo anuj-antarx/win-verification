@@ -76,6 +76,24 @@ export class GamesService implements OnModuleInit {
     return this.getConfig(gameId).maxDistSize;
   }
 
+  /**
+   * Bin-count ceiling for FFT convolution of this game's distributions — i.e.
+   * the downsampling threshold. Above it, the native addon halves resolution
+   * until the result fits; at or below it, full resolution is kept.
+   *
+   * Default: the distribution's own size, so no extra downsampling is applied
+   * beyond what the data already is. A per-game override (a `downsampleLimit`
+   * field on the game config, itself defaulting to `maxDistSize`) will take
+   * precedence once that field is added — implemented later.
+   */
+  getDownsampleLimit(gameId: string, distributionSize: number): number {
+    // TODO: honour a per-game `downsampleLimit` (falling back to maxDistSize)
+    //       once it exists on the game config:
+    //   const cfg = this.getConfig(gameId);
+    //   return cfg.downsampleLimit ?? cfg.maxDistSize;
+    return distributionSize;
+  }
+
   isValidFeatureMode(gameId: string, featureMode: number): boolean {
     return this.cache.get(gameId)?.featureModes.includes(featureMode) ?? false;
   }

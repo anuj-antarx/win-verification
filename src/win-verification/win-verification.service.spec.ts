@@ -86,6 +86,8 @@ describe('WinVerificationService', () => {
           useValue: {
             getConfig: jest.fn().mockReturnValue(mockGameConfig),
             getMaxDistSize: jest.fn().mockReturnValue(50001),
+            // Default downsample threshold = the distribution's own size.
+            getDownsampleLimit: jest.fn((_gameId: string, size: number) => size),
           },
         },
         { provide: CACHE_MANAGER, useValue: cache },
@@ -197,7 +199,8 @@ describe('WinVerificationService', () => {
       );
       await service.runMonitor('bdg163094', 0, START, END);
       expect(distributionService.getDistribution).toHaveBeenCalledWith('bdg163094', 0, 1);
-      expect(fftService.convolveK).toHaveBeenCalledWith(mockDist, 10, 'bdg163094:0:1', 50001);
+      // Downsample threshold defaults to the distribution's own size.
+      expect(fftService.convolveK).toHaveBeenCalledWith(mockDist, 10, 'bdg163094:0:1', mockDist.prob.length);
     });
 
     it('observedTotal displayed per-round = (win/bet)*creditsPerBet', async () => {

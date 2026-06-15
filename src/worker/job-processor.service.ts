@@ -238,8 +238,9 @@ export class JobProcessorService {
       try {
         const dist = await this.distributionService.getDistribution(gameId, featureMode, level);
         const convStart = Date.now();
-        // Downsample to this game's canonical distribution size (maxDistSize).
-        const maxSize = this.gamesService.getMaxDistSize(gameId);
+        // Downsampling threshold: defaults to the distribution's own size (no
+        // extra downsampling), overridable per game later (see getDownsampleLimit).
+        const maxSize = this.gamesService.getDownsampleLimit(gameId, dist.prob.length);
         const conv = await this.fftService.convolveKInThread({ dist, k, distKey, maxSize });
         convolutionDurationMs += Date.now() - convStart;
 
