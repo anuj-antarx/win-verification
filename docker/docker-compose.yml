@@ -1,7 +1,7 @@
 # Local stack for the Win verification, wired to the REAL rgs MongoDB.
 #
-#   docker compose up --build                            → redis + http + worker
-#   docker compose --profile manual run --rm producer    → enqueue one run now
+#   docker compose -f docker/docker-compose.yml up --build           → redis + http + worker
+#   docker compose -f docker/docker-compose.yml --profile manual run --rm producer
 #   curl -X POST localhost:3000/win-verification/trigger      → enqueue via HTTP
 #   curl localhost:3000/win-verification/cron/status          → queue depth + pause state
 #
@@ -24,15 +24,17 @@ name: win-verification
 
 x-app: &app
   build:
-    context: .
+    # Context is the repo root (one level up from this docker/ folder) so the
+    # Dockerfile's `COPY . .` sees the whole project.
+    context: ..
     dockerfile: docker/Dockerfile
   image: win-verification:local
-  # Mongo URI, Redis, and tuning live in docker/.env (copy from docker/env.sample).
+  # Mongo URI, Redis, and tuning live in docker/.env (copy from env.sample).
   # MONGO_URI lists both rgs replica-set members so the driver routes writes to
   # the primary and survives failover; reaching `mongodb` / `mongodb2` requires
   # the rgs-net network (see `networks` below).
   env_file:
-    - docker/.env
+    - .env
   # On the local network (for `redis`) AND the external rgs-net (for the rgs
   # replica-set members `mongodb` / `mongodb2`).
   networks:
@@ -40,7 +42,8 @@ x-app: &app
     - rgs-net
   volumes:
     # Win vectors (seeded if missing) + the shared on-disk FFT power cache.
-    - ./data:/app/data
+    # Relative to this docker/ folder, so ../data is the repo-root data dir.
+    - ../data:/app/data
   depends_on:
     redis:
       condition: service_healthy

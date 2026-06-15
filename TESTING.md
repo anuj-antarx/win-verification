@@ -1,7 +1,7 @@
 # Local testing — BullMQ Win verification stack
 
 End-to-end test playbook for the local Docker Compose stack
-(`docker compose up --build`: mongo + redis + http + worker).
+(`docker compose -f docker/docker-compose.yml up --build`: mongo + redis + http + worker).
 
 Every command below was verified against a running stack; expected results are
 noted inline.
@@ -18,7 +18,7 @@ the compose `mongo` container against the `rgs` database, passing its argument a
 the script to evaluate:
 
 ```bash
-M(){ docker compose exec -T mongo mongosh -u root -p example --authenticationDatabase admin rgs --quiet --eval "$1"; }
+M(){ docker compose -f docker/docker-compose.yml exec -T mongo mongosh -u root -p example --authenticationDatabase admin rgs --quiet --eval "$1"; }
 ```
 
 Host ports (remapped to avoid the rgs stack): HTTP `3000`, Mongo `27019`,
@@ -29,11 +29,11 @@ Redis `6380`. Override with `HTTP_HOST_PORT` / `MONGO_HOST_PORT` / `REDIS_HOST_P
 ## 1. Health & wiring (no data needed)
 
 ```bash
-docker compose ps                              # all healthy; worker Up
+docker compose -f docker/docker-compose.yml ps                              # all healthy; worker Up
 curl -s localhost:3000/health                  # {"status":"ok","uptime":...}
 curl -s localhost:3000/win-verification/cron/status # {"paused":false,"queueDepth":{...}}
-docker compose logs --tail=20 worker           # "Worker ready — consuming 'win-verification-convolution'"
-docker compose logs --tail=20 http             # win vectors loaded + cron registered
+docker compose -f docker/docker-compose.yml logs --tail=20 worker           # "Worker ready — consuming 'win-verification-convolution'"
+docker compose -f docker/docker-compose.yml logs --tail=20 http             # win vectors loaded + cron registered
 ```
 
 ---
@@ -51,7 +51,7 @@ batch transitions `enqueued → completed` (5/5).
 The k8s-style one-shot producer (the CronJob's job) also works:
 
 ```bash
-docker compose --profile manual run --rm producer
+docker compose -f docker/docker-compose.yml --profile manual run --rm producer
 ```
 
 ---
@@ -117,7 +117,7 @@ persist at `data/fft-cache/<game>/<fm>/<level>/<power>.bin`.
 ## 6. BullMQ queue in Redis
 
 ```bash
-docker compose exec -T redis redis-cli --scan --pattern 'bull:win-verification-convolution:*' | head
+docker compose -f docker/docker-compose.yml exec -T redis redis-cli --scan --pattern 'bull:win-verification-convolution:*' | head
 ```
 
 Expected: per-job keys like `bull:win-verification-convolution:run-m-...:bdg163094:1` plus
@@ -141,7 +141,7 @@ the state survives a restart.
 ## 8. Watch a job execute in real time
 
 ```bash
-docker compose logs -f worker
+docker compose -f docker/docker-compose.yml logs -f worker
 # JOB START run=… game=bdg163094 fm=1 … → ANOMALY … → JOB DONE … durationMs=…
 ```
 
@@ -163,7 +163,7 @@ npm test -- win-verification.controller
 
 ```bash
 M 'db.gameroundhistories.deleteMany({}); db.wv_batch_runs.deleteMany({}); db.wv_job_runs.deleteMany({})'
-docker compose exec -T redis redis-cli flushall      # clears the queue
+docker compose -f docker/docker-compose.yml exec -T redis redis-cli flushall      # clears the queue
 rm -rf data/fft-cache/*                               # clears FFT cache (optional)
 ```
 

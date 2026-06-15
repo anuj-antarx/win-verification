@@ -40,8 +40,8 @@ the certified Return-To-Player model.
 
 ```bash
 npm ci
-docker compose up --build              # redis + http (:80, internal) + worker
-node scripts/seed-game-configs.js      # seed the games registry
+docker compose -f docker/docker-compose.yml up --build   # redis + http (:80, internal) + worker
+node scripts/seed-game-configs.js                        # seed the games registry
 ```
 
 The HTTP API is reachable on the compose network as `win-verification` (it is
